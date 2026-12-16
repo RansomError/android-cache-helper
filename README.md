@@ -1,29 +1,25 @@
 # Android Cache Helper
 
-Android utility for storage management.
+Android utility for requesting Android's built-in app-cache cleanup.
 
 ## Features
 
-- Automatically clears the cache belonging to Cache Helper itself at launch.
-- Provides an optional special-access flow for viewing app usage statistics.
-- Includes an **“Очистить кеш всех приложений”** button that opens Android's application-management screen so the user can clear each app's cache manually.
-- Opens Android storage settings.
+- Clears Cache Helper's own cache at launch.
+- Requests the special **Manage all files** access through Android Settings.
+- Provides a button that launches Android's `StorageManager.ACTION_CLEAR_APP_CACHE` system confirmation.
+- The system operation clears app external cache directories when the user confirms.
 
-## Android limitation
+## Important limitation
 
-A normal third-party APK cannot silently clear the private cache of every other installed app. Android's `CLEAR_APP_CACHE` permission is protected with the `signature|privileged` protection level, so it is not granted to ordinary sideloaded apps.
+This does not silently erase every byte used by every app. Android's system action clears app **external cache directories** and displays a system confirmation dialog. Some apps' private internal caches are not included. The app cannot bypass that Android restriction.
 
-The optional `PACKAGE_USAGE_STATS` special access is only for usage statistics. It does **not** grant cache-deletion rights. The user can enable it from the in-app button, which opens Android Settings.
-
-To clear another app's cache, use Android Settings: Apps → choose an app → Storage → Clear cache. The exact menu labels vary by device manufacturer.
+The special `MANAGE_EXTERNAL_STORAGE` access is enabled by the user in Android Settings. It is not a normal runtime permission dialog.
 
 ## Download
 
-The latest successful GitHub Actions build is published here:
-
 [Download the latest APK](https://github.com/RansomError/android-cache-helper/releases/latest/download/app-debug.apk)
 
-Build history and logs: [GitHub Actions](https://github.com/RansomError/android-cache-helper/actions).
+[Build history and logs](https://github.com/RansomError/android-cache-helper/actions).
 
 ## Build locally
 
