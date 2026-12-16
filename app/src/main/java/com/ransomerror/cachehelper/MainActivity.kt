@@ -19,6 +19,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var permissionStatus: TextView
+    private var waitingForAccess = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +37,7 @@ class MainActivity : Activity() {
         }
 
         val description = TextView(this).apply {
-            text = "Очищает кеш, который Android разрешает удалить централизованно. При первом запуске нужно выдать специальный доступ, затем подтвердить очистку в системном окне.\n\nВажно: Android очищает внешние кеш-папки приложений. Приватный внутренний кеш некоторых приложений может остаться."
+            text = "Одна кнопка для очистки доступного кеша приложений. При первом запуске Android попросит один раз выдать специальный доступ. После возвращения откроется системное подтверждение очистки.\n\nAndroid очищает внешние кеш-папки приложений. Приватный внутренний кеш отдельных приложений может остаться."
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(18))
@@ -45,19 +46,15 @@ class MainActivity : Activity() {
         permissionStatus = TextView(this).apply {
             textSize = 14f
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(8), 0, dp(16))
         }
 
         root.addView(title, matchWidth())
         root.addView(description, matchWidth())
         root.addView(permissionStatus, matchWidth())
 
-        addButton(root, "1. РАЗРЕШИТЬ ДОСТУП К ФАЙЛАМ") {
-            requestAllFilesAccess()
-        }
-
-        addButton(root, "2. ОЧИСТИТЬ КЕШ ВСЕХ ПРИЛОЖЕНИЙ") {
-            clearAppCaches()
+        addButton(root, "ОЧИСТИТЬ КЕШ ВСЕХ ПРИЛОЖЕНИЙ") {
+            startCleanupFlow()
         }
 
         addButton(root, "Очистить кеш Cache Helper") {
@@ -74,6 +71,15 @@ class MainActivity : Activity() {
         super.onResume()
         if (::permissionStatus.isInitialized) {
             updatePermissionStatus()
+        }
+
+        // After the user enables the special access in Android Settings,
+        // continue automatically to the system cache-cleanup confirmation.
+        if (waitingForAccess) {
+            waitingForAccess = false
+            if (hasAllFilesAccess()) {
+                showSystemClearConfirmation()
+            }
         }
     }
 
@@ -114,33 +120,35 @@ class MainActivity : Activity() {
 
     private fun updatePermissionStatus() {
         permissionStatus.text = if (hasAllFilesAccess()) {
-            "Доступ к файлам: разрешён"
+            "Специальный доступ: разрешён"
         } else {
-            "Доступ к файлам: не предоставлен"
+            "Специальный доступ: требуется настройка"
         }
     }
 
-    private fun requestAllFilesAccess() {
+    private fun startCleanupFlow() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             AlertDialog.Builder(this)
-                .setMessage("Централизованная очистка кеша поддерживается начиная с Android 11.")
+                .setMessage("Автоматизированный системный запуск очистки поддерживается начиная с Android 11.")
                 .setPositiveButton("ОК", null)
                 .show()
             return
         }
 
         if (hasAllFilesAccess()) {
-            Toast.makeText(this, "Доступ уже предоставлен", Toast.LENGTH_SHORT).show()
+            showSystemClearConfirmation()
             return
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Разрешить доступ к файлам")
+            .setTitle("Нужно один раз выдать доступ")
             .setMessage(
-                "Android требует специальный доступ «Управление всеми файлами» для вызова системной очистки кеша. " +
-                    "На следующем экране включи переключатель для Cache Helper. Само удаление будет отдельно подтверждено Android."
+                "Android требует специальный доступ «Управление всеми файлами». " +
+                    "Нажми «Открыть настройки» и включи переключатель для Cache Helper. " +
+                    "После возвращения сюда системное подтверждение очистки откроется автоматически."
             )
             .setPositiveButton("Открыть настройки") { _, _ ->
+                waitingForAccess = true
                 try {
                     val intent = Intent(
                         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -151,7 +159,12 @@ class MainActivity : Activity() {
                     try {
                         startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                     } catch (_: Exception) {
-                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                        waitingForAccess = false
+                        Toast.makeText(
+                            this,
+                            "Не удалось открыть настройки доступа",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -159,31 +172,12 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun clearAppCaches() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            Toast.makeText(
-                this,
-                "Эта функция требует Android 11 или новее",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (!hasAllFilesAccess()) {
-            AlertDialog.Builder(this)
-                .setTitle("Нужно разрешение")
-                .setMessage("Сначала нажми «Разрешить доступ к файлам» и включи специальный доступ для Cache Helper.")
-                .setPositiveButton("Выдать доступ") { _, _ -> requestAllFilesAccess() }
-                .setNegativeButton("Отмена", null)
-                .show()
-            return
-        }
-
+    private fun showSystemClearConfirmation() {
         AlertDialog.Builder(this)
             .setTitle("Очистить кеш приложений?")
             .setMessage(
-                "Сейчас откроется системное подтверждение Android. Если подтвердить, Android очистит доступные внешние кеш-папки приложений. " +
-                    "Внутренние приватные кеши, которые система не включает в эту операцию, останутся нетронутыми."
+                "Android сейчас покажет системное подтверждение. После согласия система удалит доступные внешние кеш-папки приложений. " +
+                    "Приватные внутренние кеши, которые не входят в системную операцию, останутся нетронутыми."
             )
             .setPositiveButton("Продолжить") { _, _ ->
                 try {
